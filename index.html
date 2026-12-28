@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paisa Log — expense tracker</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}body{font:16px/1.5 "Segoe UI",system-ui,sans-serif;background:#f2f5f3;color:#14211b}
+main{max-width:760px;margin:auto;padding:28px 18px}h1{color:#0f7a54}h2{font-size:19px;margin:26px 0 10px}
+.card{background:#fff;border:1px solid #dbe4de;border-radius:14px;padding:18px;margin-top:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input,select,button{font:inherit;padding:9px 12px;border:1px solid #c3d0c8;border-radius:9px;background:#fff}
+button{background:#0f7a54;color:#fff;border-color:#0f7a54;cursor:pointer}button.plain{background:#fff;color:#a32626;border-color:#e1c3c3}
+.big{font-size:34px;font-weight:700}.over{color:#b42318}
+.bar{height:12px;border-radius:6px;background:#0f7a54}
+li{list-style:none;display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #e6ece8}li span{flex:1}
+</style>
+</head>
+<body>
+<main id="root">Loading… (needs an internet connection the first time)</main>
+<script crossorigin src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script>
+const h = React.createElement;
+const { useState, useEffect } = React;
+const CATEGORIES = ["Food", "Travel", "Bills", "Shopping", "Other"];
+const money = n => "₹" + n.toLocaleString("en-IN");
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// useState that is remembered in this browser
+function useStored(key, initial) {
+  const [value, setValue] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(key)) ?? initial; } catch { return initial; }
+  });
+  useEffect(() => localStorage.setItem(key, JSON.stringify(value)), [key, value]);
+  return [value, setValue];
+}
+
+function App() {
+  const [items, setItems] = useStored("paisa-items", []);
+  const [budget, setBudget] = useStored("paisa-budget", 10000);
+  const [month, setMonth] = useState(today().slice(0, 7));
+  const shown = items.filter(i => i.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date));
+  const total = shown.reduce((t, i) => t + i.amount, 0);
+
+  function add(e) {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    const amount = Math.round(Number(f.get("amount")));
+    if (!(amount > 0)) return;
+    const item = { id: Date.now(), title: f.get("title").trim(), amount, category: f.get("category"), date: f.get("date") };
+    setItems([...items, item]);
+    setMonth(item.date.slice(0, 7));
+    e.target.reset();
+  }
+
+  return h(React.Fragment, null,
+    h("h1", null, "Paisa Log"),
+    h("div", { className: "row" },
+      h("label", null, "Month ", h("input", { type: "month", value: month, onChange: e => e.target.value && setMonth(e.target.value) })),
+      h("label", null, "Budget ₹ ", h("input", { type: "number", min: 0, value: budget, onChange: e => setBudget(Number(e.target.value)) }))),
+    h("div", { className: "card" },
+      h("div", { className: "big" }, money(total)),
+      h("div", { className: total > budget ? "over" : "" }, total > budget ? money(total - budget) + " over budget" : money(budget - total) + " left")),
+    h("h2", null, "Add an expense"),
+    h("form", { className: "row", onSubmit: add },
+      h("input", { name: "title", placeholder: "What for?", "aria-label": "Description", required: true, maxLength: 60 }),
+      h("input", { name: "amount", type: "number", min: 1, placeholder: "Amount", "aria-label": "Amount", required: true }),
+      h("select", { name: "category", "aria-label": "Category" }, CATEGORIES.map(c => h("option", { key: c }, c))),
+      h("input", { name: "date", type: "date", defaultValue: today(), "aria-label": "Date", required: true }),
+      h("button", null, "Add")),
+    h("h2", null, "By category"),
+    h("div", { className: "card" }, CATEGORIES.map(c => {
+      const sum = shown.filter(i => i.category === c).reduce((t, i) => t + i.amount, 0);
+      return h("div", { key: c }, h("div", null, c + ": " + money(sum)),
+        h("div", { className: "bar", style: { width: (total ? sum / total * 100 : 0) + "%" } }));
+    })),
+    h("h2", null, "Expenses"),
+    shown.length === 0 ? h("p", null, "Nothing recorded for this month.") :
+      h("ul", null, shown.map(i => h("li", { key: i.id },
+        h("span", null, i.title + " · " + i.category + " · " + i.date),
+        h("b", null, money(i.amount)),
+        h("button", { className: "plain", onClick: () => setItems(items.filter(x => x.id !== i.id)) }, "Delete")))));
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(h(App));
+</script>
+</body>
+</html>
